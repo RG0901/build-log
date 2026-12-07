@@ -1,16 +1,3 @@
----
-title: "Containers vs Virtual Machines"
-domain: "DevOps"
-tool: "Docker"
-source:
-  - "../../../raw/DevOps-Tool/Docker/docker.md"
-  - "../../../raw/DevOps-Tool/Docker/docker.txt"
-status: "polished"
-last_reviewed: "2026-10-25"
-tags: ["docker", "containers", "virtualization", "linux"]
-blog: ""
----
-
 # Containers vs Virtual Machines
 
 ## TL;DR
@@ -25,6 +12,8 @@ blog: ""
 
 Before containers, the smallest deployable unit was usually a VM. That meant every app paid for an OS: boot time, memory, patching and disk. Containers remove the guest OS from the equation. Understanding the difference explains why Docker images are small, why containers are fast, and where their limits are.
 
+The distinction also drives architecture decisions. A team that treats containers as "tiny VMs" tends to run one process per container but still installs an init system, a supervisor and cron inside it. A team that understands the shared-kernel model writes one process per container, pushes state into volumes, and relies on the orchestrator for restarts.
+
 ## Core concepts
 
 ### Three ways to run a workload
@@ -35,12 +24,14 @@ Before containers, the smallest deployable unit was usually a VM. That meant eve
 | Virtual machine | Hardware (CPU, RAM, disk, network) | Strong: separate kernel | Tens of seconds to minutes | GBs | Multi-tenant, different kernels, compliance |
 | Container | Processes (namespaces, cgroups) | Process-level: shared kernel | Milliseconds to seconds | MBs | App packaging, microservices, CI |
 
+A useful mental model: a VM virtualizes **hardware**, a container virtualizes the **operating system**. The VM asks a hypervisor for a fake CPU and disk; the container asks the host kernel for an isolated view of the same resources.
+
 ### How a container actually works
 
 A container is not a small VM. It is one or more Linux processes with three kernel features applied:
 
-- **Namespaces** give the process its own view of PID, network, mount, UTS, IPC and user IDs.
-- **cgroups** limit and account for CPU, memory and I/O.
+- **Namespaces** give the process its own view of PID, network, mount, UTS, IPC, user and cgroup IDs.
+- **cgroups** limit and account for CPU, memory, I/O and process count.
 - **A layered filesystem** (overlayfs and friends) provides the container's root filesystem from image layers.
 
 The kernel is the host's kernel. That is the source of both the speed and the main security caveat.
@@ -57,6 +48,24 @@ flowchart TB
   end
 ```
 
+On a modern Linux host the runtime stack is roughly:
+
+```text
+docker CLI  ->  dockerd  ->  containerd  ->  runc  ->  container process
+```
+
+- `dockerd` exposes the Docker API and manages images, networks and volumes.
+- `containerd` is the lower-level container runtime that pulls images and manages lifecycle.
+- `runc` is the small binary that actually creates the namespaces and cgroups and starts the process.
+- The **OCI** (Open Container Initiative) specifications standardise the image format and the runtime interface, which is why images built with Docker run under Podman, containerd or Kubernetes.
+
+### What a container is not
+
+- **Not a security boundary by default.** The kernel is shared; a kernel exploit can escape.
+- **Not a full OS.** There is no init, no background daemons and no persistent state unless you add them.
+- **Not persistent.** The writable layer disappears with the container.
+- **Not portable across architectures.** An `amd64` image needs emulation on `arm64`, and vice versa.
+
 ### What Docker adds on top
 
 The kernel features existed before Docker. Docker made them usable:
@@ -66,6 +75,8 @@ The kernel features existed before Docker. Docker made them usable:
 - a **build** system (Dockerfile),
 - a **CLI and API**,
 - **networking and volumes** conventions.
+
+Containers predate Docker by years (chroot, BSD jails, Solaris zones, LXC). Docker's contribution was packaging the whole developer experience around the kernel primitives.
 
 ## Commands and examples
 
@@ -81,8 +92,24 @@ docker run --rm hello-world
 docker run --rm alpine uname -a
 # The kernel release matches the host, not a guest OS.
 
+# Compare the host and container view
+uname -r
+docker run --rm alpine uname -r
+
 # Look at PID 1 inside a container
 docker run --rm alpine sh -c 'cat /proc/1/cmdline; echo'
+
+# See the namespaces of a running container's process
+docker run -d --name demo alpine sleep 300
+docker inspect --format '{{.State.Pid}}' demo
+sudo ls -l /proc/$(docker inspect --format '{{.State.Pid}}' demo)/ns/
+
+# Confirm the cgroup limits applied to a container
+docker run -d --name limited --memory 256m --cpus 1 alpine sleep 300
+docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' limited
+
+# Clean up
+docker rm -f demo limited
 ```
 
 On Docker Desktop for macOS or Windows, the "host" is a Linux VM managed by Docker Desktop, so the kernel you see belongs to that VM.
@@ -94,6 +121,9 @@ On Docker Desktop for macOS or Windows, the "host" is a Linux VM managed by Dock
 - **Containers are ephemeral.** The writable layer disappears with the container; use volumes for data.
 - **Windows and Linux containers differ.** A Windows container needs a Windows kernel; Linux containers on Windows run inside a VM.
 - **Architecture matters.** An `amd64` image will not run natively on an `arm64` host.
+- **One process per container is a guideline, not a law.** Some workloads legitimately run a supervisor, but most benefit from one main process and an orchestrator.
+- **Containers do not replace configuration management.** You still need to patch the host kernel, the runtime and the image base.
+- **Docker Desktop is not production.** It adds a VM and a GUI; production hosts on Linux run the engine directly.
 
 ## Cheat sheet
 
@@ -106,22 +136,21 @@ On Docker Desktop for macOS or Windows, the "host" is a Linux VM managed by Dock
 | Fastest to start? | Container |
 | Strongest isolation? | VM (or a sandboxed container runtime) |
 | Where does container data go? | Volumes or bind mounts, not the writable layer |
+| What standardises images and runtimes? | OCI |
+| What actually starts the process? | `runc` (via `containerd`) |
 
 ## Practice
 
 1. Run `docker run --rm alpine uname -a` and compare the kernel with `uname -a` on the host.
-2. Run `docker run --rm -it ubuntu:24.04 sh`, then inspect `/proc/1/cmdline` and `mount`.
+2. Run `docker run --rm -it ubuntu:24.04 sh`, then inspect `/proc/1/cmdline` and `mount` inside the container.
 3. Start a container with `-d`, exec into it, then stop and remove it. Note which steps are required.
+4. Start a container with `--memory 128m` and run a process that allocates more than that. Watch it get killed by the kernel's OOM handling.
 
 ## Further reading
 
 - [Docker overview](https://docs.docker.com/get-started/docker-overview/)
 - [Docker Engine security](https://docs.docker.com/engine/security/)
+- [What is a container?](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/)
 - [Linux namespaces](https://man7.org/linux/man-pages/man7/namespaces.7.html)
 - [Linux cgroups](https://man7.org/linux/man-pages/man7/cgroups.7.html)
 - [Open Container Initiative](https://opencontainers.org/)
-
-## Source
-
-- Raw capture (local only): `raw/DevOps-Tool/Docker/docker.md`, `raw/DevOps-Tool/Docker/docker.txt`
-- Video referenced in the raw notes: <https://www.youtube.com/watch?v=rjjES5IsPdg>

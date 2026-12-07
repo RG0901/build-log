@@ -1,6 +1,6 @@
 # Docker notes
 
-Structured notes built from the raw Docker captures in this folder. The raw files are kept unchanged; corrections and additions are recorded here.
+Structured notes on containers, Docker Engine, images, networking, storage and Compose. Corrections to earlier shorthand are recorded here.
 
 ## Notes
 
@@ -14,20 +14,9 @@ Structured notes built from the raw Docker captures in this folder. The raw file
 | 06 | [Docker storage and volumes](06-docker-storage-and-volumes.md) | Volumes, bind mounts, backup |
 | 07 | [Docker Compose](07-docker-compose.md) | Multi-container YAML, commands, networks |
 
-## Raw sources (local only)
-
-| File | What it contains |
-| --- | --- |
-| `raw/DevOps-Tool/Docker/docker.md` | Long-form capture: CLI, Dockerfile, networking, volumes, Compose (local only) |
-| `raw/DevOps-Tool/Docker/docker.txt` | Earlier, shorter capture of the same session (local only) |
-| `raw/DevOps-Tool/Docker/name-filter.png` | Docker CLI screenshot (local only) |
-| `raw/DevOps-Tool/Docker/start-stop.png` | Docker CLI screenshot (local only) |
-
-Original reference from the raw notes: <https://www.youtube.com/watch?v=rjjES5IsPdg>
-
 ## Corrections applied
 
-| Raw note | Correction | Where |
+| Shorthand to avoid | Correction | Where |
 | --- | --- | --- |
 | `docker create volume <name>` | Correct command is `docker volume create <name>` | [06](06-docker-storage-and-volumes.md) |
 | `docker compose down --volume` | Correct flag is `--volumes` (or `-v`) | [07](07-docker-compose.md) |
@@ -39,7 +28,7 @@ Original reference from the raw notes: <https://www.youtube.com/watch?v=rjjES5Is
 
 ## Status
 
-All seven notes are `polished` and cross-linked. Blog drafts are kept local in `content/` and are not part of this repository.
+All seven notes are `polished`, stand-alone and cross-linked. They were reviewed against the current note standard on 2026-12-07. Blog drafts are kept local in `content/` and are not part of this repository.
 
 Draft content exists for:
 
@@ -50,4 +39,4 @@ Draft content exists for:
 - `docker-cli-and-container-lifecycle`
 - `docker-compose-projects`
 
-Back to [repository index](../../../README.md).
+Back to [repository index](../../../../README.md).
